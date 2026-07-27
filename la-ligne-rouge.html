@@ -88,6 +88,8 @@ footer{text-align:center;color:#6b5555;font-size:11px;margin-top:18px}
 <label>Scénario (invisible pour l'apprenant)</label>
 <div class="scn" id="scnList"></div>
 <button class="big" onclick="startHandoff()">📱 Passer l'appareil à l'apprenant</button>
+<button class="big ghost" style="margin-top:8px" onclick="micTest()" id="micTestBtn">🎙️ Tester le micro et la voix de cet appareil</button>
+<div id="micTestOut" class="hint" style="text-align:left;font-size:13px"></div>
 <button class="big ghost" style="margin-top:8px" onclick="showHistory()">📋 Historique des passages</button>
 <p class="hint">Fonctionne sans installation : reconnaissance vocale du navigateur (Chrome recommandé, micro requis). Un mode clavier de secours est disponible pendant l'appel.</p></div>
 
@@ -250,15 +252,45 @@ function initRecog(){
  recog.onresult=e=>{finalTxt='';for(let i=0;i<e.results.length;i++){if(e.results[i].isFinal)finalTxt+=e.results[i][0].transcript+' '}};
  recog.onend=()=>{recActive=false;$('micBtn').classList.remove('rec');if(!$('micBtn').disabled)$('micBtn').textContent='🎤 Parler';
   const t=finalTxt.trim();finalTxt='';
-  if(t&&!S.ended&&!speaking)handleUtterance(t)};
+  if(t){autoRetry=0;if(!S.ended&&!speaking)handleUtterance(t)}
+  // Sur mobile, la reconnaissance s'arrête seule après un silence : on la relance automatiquement
+  else if(!S.ended&&!speaking&&!$('micBtn').disabled&&autoRetry<40){autoRetry++;setTimeout(()=>{if(!S.ended&&!speaking&&!recActive)startMic()},400)}};
  recog.onerror=e=>{recActive=false;$('micBtn').classList.remove('rec');$('micBtn').textContent='🎤 Parler';
+  lastMicErr=e.error||'?';
   if(e.error==='not-allowed'||e.error==='service-not-allowed')micFallback("Micro refusé. Autorisez le micro (icône 🔒 dans la barre d'adresse) ou répondez au clavier.");
   else if(e.error==='network')micFallback("La reconnaissance vocale n'a pas pu joindre le service (connexion requise). Répondez au clavier.");
-  else if(e.error!=='no-speech'&&e.error!=='aborted')addBub('sys',"Micro interrompu — réappuyez sur « Parler » ou utilisez le clavier.")};
+  else if(e.error==='audio-capture')micFallback("Aucun micro détecté sur cet appareil. Répondez au clavier.");
+  else if(e.error!=='no-speech'&&e.error!=='aborted')addBub('sys',"Micro interrompu ("+e.error+") — réappuyez sur « Parler » ou utilisez le clavier.")};
  // Amorce l'autorisation du micro (déclenchée par le tap sur le numéro = geste utilisateur)
  if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
   navigator.mediaDevices.getUserMedia({audio:true}).then(s=>{micReady=true;s.getTracks().forEach(t=>t.stop())}).catch(()=>{micFallback("Micro non autorisé — répondez au clavier, ou autorisez le micro puis relancez.")});
  }
+}
+let autoRetry=0,lastMicErr='';
+/* ===== TESTEUR MICRO + VOIX (écran formateur) ===== */
+function micTest(){
+ const out=$('micTestOut');const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ const lines=[];
+ const flush=()=>out.innerHTML=lines.join('<br>');
+ lines.push('Navigateur : '+(navigator.userAgent.match(/(CriOS|Chrome|Edg|Firefox|FxiOS|Safari)\/[\d.]+/)||['inconnu'])[0]);
+ lines.push('Page sécurisée (https) : '+(secureOK()?'✅ oui':'❌ non — le micro ne peut PAS marcher ici (fichier local ?). Utilisez le lien en ligne.'));
+ lines.push('Reconnaissance vocale dispo : '+(SR?'✅ oui':'❌ non — ce navigateur ne la gère pas (iPhone/Safari et Firefox : non ou instable ; utilisez Chrome sur Android, ou Chrome/Edge sur PC).'));
+ // Test de la voix de synthèse (amorcée par ce tap)
+ try{speechSynthesis.resume();const u=new SpeechSynthesisUtterance('Test de la voix de l\'opérateur : si vous m\'entendez, la synthèse fonctionne.');u.lang='fr-FR';
+  u.onstart=()=>{lines.push('Voix de synthèse : ✅ lecture en cours (montez le volume et désactivez le mode silencieux si vous n\'entendez rien).');flush()};
+  u.onerror=ev=>{lines.push('Voix de synthèse : ❌ erreur ('+(ev.error||'?')+').');flush()};
+  speechSynthesis.cancel();speechSynthesis.speak(u);
+ }catch(e){lines.push('Voix de synthèse : ❌ indisponible.');}
+ flush();
+ if(!SR||!secureOK())return;
+ // Test du micro : 6 secondes d'écoute avec affichage de ce qui est compris
+ lines.push('🎙️ <b>Parlez maintenant</b> (6 s d\'écoute)…');flush();
+ const r=new SR();r.lang='fr-FR';r.interimResults=true;r.continuous=false;
+ let heard='';
+ r.onresult=e=>{heard='';for(let i=0;i<e.results.length;i++)heard+=e.results[i][0].transcript;lines[lines.length-1]='🎙️ Compris : « '+heard+' »';flush()};
+ r.onerror=e=>{lines[lines.length-1]='🎙️ ❌ Erreur micro : <b>'+e.error+'</b>'+({'not-allowed':' — autorisation refusée : touchez l\'icône 🔒/ⓘ dans la barre d\'adresse → Autorisations → Micro → Autoriser, puis rechargez.','service-not-allowed':' — le service vocal est désactivé sur cet appareil (vérifiez les réglages Google/clavier).','network':' — le service vocal n\'est pas joignable (connexion internet requise pour la reconnaissance).','no-speech':' — rien entendu : parlez plus fort ou vérifiez que le mode silencieux ne coupe pas le micro.','audio-capture':' — aucun micro détecté.'}[e.error]||'');flush()};
+ r.onend=()=>{if(heard)lines.push('Micro : ✅ la reconnaissance fonctionne sur cet appareil.');else if(!/❌/.test(lines[lines.length-1]))lines.push('Micro : ⚠️ écoute terminée sans capter de parole.');flush()};
+ try{r.start();setTimeout(()=>{try{r.stop()}catch(e){}},6000)}catch(e){lines.push('🎙️ ❌ Impossible de démarrer l\'écoute ('+e.message+').');flush()}
 }
 function toggleMic(){if(!recog||S.ended||speaking)return;recActive?stopMic():startMic()}
 function startMic(){if(!recog||recActive||speaking||S.ended||$('micBtn').disabled)return;try{recog.start();recActive=true;$('micBtn').classList.add('rec');$('micBtn').textContent='🔴 Je vous écoute — parlez';setOpState('vous écoute',false)}catch(e){}}
@@ -268,6 +300,9 @@ function sendTxt(){const v=$('txtIn').value.trim();if(!v||S.ended||speaking)retu
 
 /* ============ APPEL ============ */
 function dialNum(n){
+ // Déblocage audio mobile : la synthèse vocale doit être amorcée par un geste utilisateur
+ try{speechSynthesis.resume();const u0=new SpeechSynthesisUtterance(' ');u0.volume=0;speechSynthesis.speak(u0)}catch(e){}
+ try{ac().resume()}catch(e){}
  S.dialed=n;show('call');$('chat').innerHTML='';
  S.found={};S.asked={};S.attempts={};S.currentAsk=null;S.earlyHang=false;S.closing=false;S.canHang=false;S.log=[];S.ended=false;
  initRecog();
