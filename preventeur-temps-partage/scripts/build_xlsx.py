@@ -642,6 +642,171 @@ def prospection():
     print('OK  11-Fichier-prospection.xlsx')
 
 
+# =====================================================================
+# CLASSEUR 3 — REGISTRE DES MISSIONS
+# =====================================================================
+NMISS = 120
+
+def registre_missions():
+    wb = Workbook()
+
+    ws = wb.active
+    ws.title = 'Lisez-moi'
+    widths(ws, {'A': 100})
+    titre(ws, 1, 'Registre des missions d\'intervenant en prévention des risques professionnels', span=1, size=17)
+    r = 3
+    for t, bold in [
+        ('Pourquoi ce registre existe', True),
+        ('L\'enregistrement comme intervenant en prévention des risques professionnels est délivré pour cinq ans. '
+         'Au renouvellement, un rapport d\'activité portant sur les cinq dernières années est demandé. Ce registre sert '
+         'à le produire en une heure plutôt qu\'à le reconstituer de mémoire.', False),
+        ('', False),
+        ('Quand le renseigner', True),
+        ('Le soir même de chaque intervention. Une ligne renseignée trois mois plus tard est une ligne fausse : la durée '
+         'est arrondie, l\'objet devient vague, et le livrable n\'est plus identifié.', False),
+        ('', False),
+        ('Ce qu\'il faut y mettre', True),
+        ('Toutes les interventions relevant de la mission d\'intervenant, y compris celles qui ne sont pas facturées : '
+         'un diagnostic offert, un appui téléphonique long, une réunion avec un comité social et économique. '
+         'Le rapport d\'activité porte sur l\'activité, pas sur le chiffre d\'affaires.', False),
+        ('', False),
+        ('Ce qu\'il ne faut pas y mettre', True),
+        ('Aucune donnée nominative concernant un salarié d\'une entreprise cliente. La colonne « Objet » décrit la mission, '
+         'pas les personnes. Un registre de suivi d\'activité n\'a pas vocation à contenir de données personnelles.', False),
+        ('', False),
+        ('Les domaines et spécialités', True),
+        ('Les colonnes « Domaine » et « Spécialité » doivent reprendre exactement les mentions portées sur votre récépissé '
+         'd\'enregistrement. Elles permettent de démontrer, au renouvellement, que vous avez effectivement exercé dans le '
+         'périmètre qui vous a été reconnu. Une spécialité jamais exercée en cinq ans se remarque.', False),
+    ]:
+        note(ws, r, t, span=1, bold=bold, color=NAVY if bold else GRIS)
+        ws.row_dimensions[r].height = 15 if bold or not t else 46
+        r += 1
+
+    # ---------------------------------------------------------- Registre
+    ws = wb.create_sheet('Registre')
+    cols = [('Date', 12), ('Année', 8), ('Client', 26), ('SIRET', 16), ('Effectif', 10), ('Commune', 16),
+            ('Type de mission', 20), ('Domaine', 16), ('Spécialité', 22), ('Objet de l\'intervention', 34),
+            ('Livrable remis', 26), ('Durée en jours', 10), ('Facturé', 12), ('Observations', 28)]
+    titre(ws, 1, 'Registre des missions', span=len(cols), size=16)
+    hdr(ws, 2, [c[0] for c in cols], height=32)
+    for i, (_, w) in enumerate(cols, start=1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+
+    for r in range(3, NMISS + 3):
+        for i in range(1, len(cols) + 1):
+            c = ws.cell(row=r, column=i)
+            c.border = BORD
+            c.font = Font(name=F, size=10)
+            c.alignment = Alignment(vertical='center', wrap_text=(i in (10, 11, 14)))
+            if r % 2 == 1 and i != 2:
+                c.fill = PatternFill('solid', fgColor=CREME)
+        ws.cell(row=r, column=1).number_format = 'DD/MM/YYYY'
+        a = ws.cell(row=r, column=2, value=f'=IF(A{r}="","",YEAR(A{r}))')
+        a.number_format = '0'
+        a.fill = PatternFill('solid', fgColor=BLEUC)
+        a.alignment = Alignment(horizontal='center', vertical='center')
+        a.font = Font(name=F, size=10, bold=True, color=NAVY)
+        ws.cell(row=r, column=12).number_format = NB1
+        ws.cell(row=r, column=13).number_format = EUR
+
+    dv_type = DataValidation(type='list', allow_blank=True, showDropDown=False,
+                             formula1='"Visite mensuelle,Audit d\'entrée,Analyse d\'accident,Exercice,'
+                                      'Appui à distance,Réunion CSE,Diagnostic,Revue annuelle,Autre"')
+    ws.add_data_validation(dv_type)
+    dv_type.add(f'G3:G{NMISS + 2}')
+    dv_dom = DataValidation(type='list', allow_blank=True, showDropDown=False,
+                            formula1='"Technique,Organisationnel,Technique et organisationnel"')
+    ws.add_data_validation(dv_dom)
+    dv_dom.add(f'H3:H{NMISS + 2}')
+    dv_spe = DataValidation(type='list', allow_blank=True, showDropDown=False,
+                            formula1='"Sécurité au travail,Organisation du travail,'
+                                     'Risques liés à l\'activité physique,Gestion de crise"')
+    ws.add_data_validation(dv_spe)
+    dv_spe.add(f'I3:I{NMISS + 2}')
+    ws.freeze_panes = 'C3'
+    ws.auto_filter.ref = f'A2:N{NMISS + 2}'
+
+    # --------------------------------------------------------- Synthèse
+    ws = wb.create_sheet('Synthèse')
+    widths(ws, {'A': 16, 'B': 18, 'C': 14, 'D': 16, 'E': 56})
+    titre(ws, 1, 'Synthèse annuelle', span=5, size=16)
+    note(ws, 2, 'Se calcule depuis le registre. Renseignez les années en colonne A.', span=5)
+    hdr(ws, 4, ['Année', 'Interventions', 'Jours', 'Facturé', 'Lecture'])
+    R = 'Registre'
+    for i, an in enumerate(range(2026, 2032)):
+        r = 5 + i
+        inp(ws, r, 1, an, '0')
+        calc(ws, r, 2, f'=COUNTIF({R}!$B$3:$B${NMISS + 2},A{r})', '0')
+        calc(ws, r, 3, f'=SUMIF({R}!$B$3:$B${NMISS + 2},A{r},{R}!$L$3:$L${NMISS + 2})', NB1)
+        calc(ws, r, 4, f'=SUMIF({R}!$B$3:$B${NMISS + 2},A{r},{R}!$M$3:$M${NMISS + 2})', EUR)
+    lbl(ws, 11, 1, 'Total sur la période')
+    for col, fmt in [(2, '0'), (3, NB1), (4, EUR)]:
+        c = calc(ws, 11, col, f'=SUM({get_column_letter(col)}5:{get_column_letter(col)}10)', fmt, bold=True, color=NAVY)
+        c.fill = PatternFill('solid', fgColor=BLEUC)
+    txt(ws, 11, 5, 'C\'est le chiffre à reprendre en tête du rapport d\'activité quinquennal.', color=GRIS)
+
+    stitre(ws, 13, 'Répartition par spécialité', span=5)
+    note(ws, 14, 'Permet de vérifier qu\'aucune spécialité du récépissé n\'est restée inexercée sur la période.', span=5)
+    hdr(ws, 15, ['Spécialité', 'Interventions', 'Jours', 'Part des jours', 'Alerte'])
+    spe = ['Sécurité au travail', 'Organisation du travail', 'Risques liés à l\'activité physique', 'Gestion de crise']
+    for i, s in enumerate(spe):
+        r = 16 + i
+        txt(ws, r, 1, s, bold=True, color=NAVY)
+        calc(ws, r, 2, f'=COUNTIF({R}!$I$3:$I${NMISS + 2},A{r})', '0')
+        calc(ws, r, 3, f'=SUMIF({R}!$I$3:$I${NMISS + 2},A{r},{R}!$L$3:$L${NMISS + 2})', NB1)
+        calc(ws, r, 4, f'=IF($C$20=0,0,C{r}/$C$20)', PCT)
+        calc(ws, r, 5, f'=IF(B{r}=0,"JAMAIS EXERCÉE","OK")', None, bold=True, color=ROUGE)
+    lbl(ws, 20, 1, 'Total')
+    for col, fmt in [(2, '0'), (3, NB1)]:
+        c = calc(ws, 20, col, f'=SUM({get_column_letter(col)}16:{get_column_letter(col)}19)', fmt, bold=True, color=NAVY)
+        c.fill = PatternFill('solid', fgColor=BLEUC)
+
+    stitre(ws, 22, 'Répartition par type de mission', span=5)
+    hdr(ws, 23, ['Type', 'Interventions', 'Jours', '', ''])
+    types = ['Visite mensuelle', 'Audit d\'entrée', 'Analyse d\'accident', 'Exercice',
+             'Appui à distance', 'Réunion CSE', 'Diagnostic', 'Revue annuelle', 'Autre']
+    for i, t in enumerate(types):
+        r = 24 + i
+        txt(ws, r, 1, t)
+        calc(ws, r, 2, f'=COUNTIF({R}!$G$3:$G${NMISS + 2},A{r})', '0')
+        calc(ws, r, 3, f'=SUMIF({R}!$G$3:$G${NMISS + 2},A{r},{R}!$L$3:$L${NMISS + 2})', NB1)
+
+    # ------------------------------------------------- Rapport d'activité
+    ws = wb.create_sheet('Rapport quinquennal')
+    widths(ws, {'A': 34, 'B': 66})
+    titre(ws, 1, 'Trame du rapport d\'activité sur cinq ans', span=2, size=16)
+    note(ws, 2, 'Un rapport d\'activité portant sur les cinq dernières années est demandé au renouvellement de '
+                'l\'enregistrement. Le contenu attendu doit être confirmé auprès de la DREETS : cette trame est une base de travail.', span=2)
+    hdr(ws, 4, ['Rubrique', 'Ce qu\'on y met, et d\'où cela vient'])
+    rub = [
+        ('Période couverte', 'Dates du récépissé initial et du renouvellement demandé.'),
+        ('Volume d\'activité', 'Nombre d\'interventions, nombre de jours, nombre d\'entreprises accompagnées. Repris de l\'onglet Synthèse.'),
+        ('Répartition par domaine et spécialité', 'Tableau de l\'onglet Synthèse. Justifier toute spécialité peu ou pas exercée.'),
+        ('Typologie des entreprises', 'Secteurs d\'activité, tranches d\'effectif, implantation géographique.'),
+        ('Nature des missions', 'Description des interventions les plus représentatives, sans nommer les entreprises si la confidentialité s\'y oppose.'),
+        ('Méthodes employées', 'Référentiels et méthodes utilisés : évaluation par unité de travail, arbre des causes, grilles d\'audit.'),
+        ('Résultats obtenus', 'Effets constatés : documents uniques remis à jour, plans d\'action suivis, exercices conduits, écarts levés.'),
+        ('Maintien des compétences', 'Formations suivies, journées de professionnalisation, veille réglementaire.'),
+        ('Déclaration d\'intérêts', 'Actualisation, et signalement de toute situation nouvelle.'),
+        ('Difficultés rencontrées', 'Rubrique souvent omise. Elle témoigne d\'une pratique réelle et non d\'un exposé de principe.'),
+    ]
+    for i, (a, b) in enumerate(rub):
+        r = 5 + i
+        lbl(ws, r, 1, a)
+        txt(ws, r, 2, b, color=GRIS)
+        ws.row_dimensions[r].height = 30
+    note(ws, 16, 'À faire au moins six mois avant l\'échéance du récépissé. Un renouvellement demandé en retard laisse '
+                 'une période sans qualification, pendant laquelle aucune mission d\'intervenant ne peut être présentée comme telle.', span=2)
+    ws.row_dimensions[16].height = 34
+
+    for s in wb.worksheets:
+        s.sheet_view.showGridLines = False
+    wb.save(f'{OUT}/19-Registre-des-missions.xlsx')
+    print('OK  19-Registre-des-missions.xlsx')
+
+
 if __name__ == '__main__':
     grille_tarifaire()
     prospection()
+    registre_missions()

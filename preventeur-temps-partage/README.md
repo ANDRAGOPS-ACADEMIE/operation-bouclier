@@ -28,6 +28,17 @@ intervenant en prévention des risques professionnels.
 | `12-Formation-salarie-competent.docx` | §9-8 | Programme sur trois jours, objectifs, évaluation, mentions Qualiopi | **Non** — mentions à compléter |
 | `13-Note-verification-reglementaire.docx` | §10 | État des vérifications, sources à ouvrir, procédure, journal | Interne |
 
+### Annexes et pièces complémentaires
+
+| Fichier | Rattachement | Nature | Diffusable |
+|---|---|---|---|
+| `14-Courrier-transmission-DREETS.docx` | Dossier IPRP | Lettre de transmission du dossier, avec notes de rédaction | Administratif — après complétion |
+| `15-Note-information-CSE.docx` | Annexe 4 du contrat | Note remise au client pour consulter son instance, avec modèle d'extrait de procès-verbal | **Non** — suppose le récépissé obtenu |
+| `16-Annexe1-Perimetre-prestations.docx` | Annexe 1 du contrat | Périmètre par formule, description de chaque prestation, obligations du client | **Non** — projet |
+| `17-Annexe8-Donnees-personnelles.docx` | Annexe 8 du contrat | Catégories de données, engagements, durées, mesures de sécurité | **Non** — à valider par un juriste |
+| `18-Modele-designation-salarie-competent.docx` | Annexe 5 du contrat | Modèle de désignation fourni au client, points de vigilance | Interne |
+| `19-Registre-des-missions.xlsx` | Renouvellement quinquennal | Registre, synthèse annuelle et par spécialité, trame du rapport d'activité | Interne |
+
 ## Trois constats à trancher
 
 **1. Aucune donnée réglementaire n'a pu être revérifiée.** La règle du §11 a été appliquée : les
@@ -50,9 +61,13 @@ Voir l'onglet « Rentabilité » de `08-Grille-tarifaire.xlsx`.
 ```bash
 cd scripts && npm install        # docx, pptxgenjs
 pip install openpyxl
-./build-all.sh                   # régénère les treize fichiers
+./build-all.sh                   # régénère les dix-neuf fichiers
 python3 qa.py                    # contrôle qualité : PDF, rendus, anomalies
 ```
+
+`qa.py` échoue si un livrable contient un emoji, une anomalie de génération, une erreur de
+formule, un glyphe non rendu, un double espace ou une espace avant une ponctuation française.
+Il produit aussi un rendu image de chaque page.
 
 Le module `helpers.js` porte les composants docx chartés (`P, H1, H2, H3, B, N, tbl, box, spacer,
 pageBreak, cover, writeDoc`), sur le modèle du projet Territoire Prêt. `data.js` centralise les

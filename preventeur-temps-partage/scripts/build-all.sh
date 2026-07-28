@@ -15,6 +15,8 @@ echo "--- Volet 3 : classeurs"
 python3 build_xlsx.py
 echo "--- Volet 3 : argumentaire dirigeant"
 node build-pptx.js
+echo "--- Volet 5 : annexes et pièces complémentaires"
+node build-volet5.js
 echo "--- Volet 4 : note de vérification"
 node build-volet4.js
 echo
